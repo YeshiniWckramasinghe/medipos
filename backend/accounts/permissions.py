@@ -1,4 +1,4 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .models import User
 
@@ -35,12 +35,24 @@ class IsInventoryManager(HasRole):
 
 
 def roles_required(*roles):
-    """Build a permission class for any combination of roles.
-
-    Example: permission_classes = [roles_required(User.Role.ADMIN, User.Role.PHARMACIST)]
-    """
+    """Build a permission class for any combination of roles."""
 
     class _RolesRequired(HasRole):
         allowed_roles = roles
 
     return _RolesRequired
+
+
+def read_all_write_roles(*roles):
+    """Any active logged-in user can read. Only the given roles can write."""
+
+    class _ReadAllWriteRoles(HasRole):
+        allowed_roles = roles
+
+        def has_permission(self, request, view):
+            if request.method in SAFE_METHODS:
+                user = request.user
+                return bool(user and user.is_authenticated and user.is_active)
+            return super().has_permission(request, view)
+
+    return _ReadAllWriteRoles

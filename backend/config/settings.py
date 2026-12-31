@@ -30,6 +30,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
         "accounts",
+            "django_filters",
+    "medicines",
 ]
 
 MIDDLEWARE = [

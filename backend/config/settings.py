@@ -32,6 +32,7 @@ INSTALLED_APPS = [
         "accounts",
             "django_filters",
     "medicines",
+        "inventory",
 ]
 
 MIDDLEWARE = [
@@ -130,3 +131,6 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
 }
+
+# A batch is "near expiry" when it expires within this many days.
+NEAR_EXPIRY_DAYS = 90

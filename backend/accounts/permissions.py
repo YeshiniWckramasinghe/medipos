@@ -56,3 +56,16 @@ def read_all_write_roles(*roles):
             return super().has_permission(request, view)
 
     return _ReadAllWriteRoles
+
+def roles_by_action(read_roles, write_roles):
+    """Different roles for reading (GET) and writing (POST/PATCH/...)."""
+
+    class _RolesByAction(HasRole):
+        def has_permission(self, request, view):
+            user = request.user
+            if not (user and user.is_authenticated and user.is_active):
+                return False
+            roles = read_roles if request.method in SAFE_METHODS else write_roles
+            return user.role in roles
+
+    return _RolesByAction

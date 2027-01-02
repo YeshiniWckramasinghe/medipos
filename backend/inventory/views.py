@@ -3,14 +3,22 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import viewsets
+from rest_framework import status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.models import User
 from accounts.permissions import roles_by_action
 
+from . import services
 from .models import MedicineBatch, StockMovement
-from .serializers import BatchSerializer, StockMovementSerializer
+from .serializers import (
+    BatchSerializer,
+    StockAdjustmentSerializer,
+    StockMovementSerializer,
+)
 
 READ_ROLES = (User.Role.ADMIN, User.Role.PHARMACIST, User.Role.INVENTORY_MANAGER)
 WRITE_ROLES = (User.Role.ADMIN, User.Role.INVENTORY_MANAGER)
@@ -38,12 +46,12 @@ class BatchViewSet(viewsets.ModelViewSet):
         params = self.request.query_params
         today = timezone.localdate()
 
-        status = params.get("status")
-        if status == "expired":
+        status_filter = params.get("status")
+        if status_filter == "expired":
             queryset = queryset.filter(expiry_date__lt=today)
-        elif status == "valid":
+        elif status_filter == "valid":
             queryset = queryset.filter(expiry_date__gte=today)
-        elif status == "near_expiry":
+        elif status_filter == "near_expiry":
             limit = today + timedelta(days=settings.NEAR_EXPIRY_DAYS)
             queryset = queryset.filter(expiry_date__gte=today, expiry_date__lte=limit)
 
@@ -59,3 +67,22 @@ class StockMovementViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     filterset_fields = ["batch", "movement_type"]
     ordering_fields = ["created_at"]
+
+
+class StockAdjustmentView(APIView):
+    """POST a manual stock adjustment (increase, decrease, damaged, expired)."""
+
+    permission_classes = [roles_by_action(WRITE_ROLES, WRITE_ROLES)]
+
+    def post(self, request):
+        serializer = StockAdjustmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            movement = services.adjust_stock(
+                user=request.user, **serializer.validated_data
+            )
+        except services.InsufficientStockError as error:
+            raise ValidationError({"quantity": str(error)})
+        return Response(
+            StockMovementSerializer(movement).data, status=status.HTTP_201_CREATED
+        )

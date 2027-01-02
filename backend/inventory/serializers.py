@@ -108,3 +108,24 @@ class StockMovementSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class StockAdjustmentSerializer(serializers.Serializer):
+    batch = serializers.PrimaryKeyRelatedField(queryset=MedicineBatch.objects.all())
+    adjustment_type = serializers.ChoiceField(choices=list(services.ADJUSTMENT_TYPES))
+    quantity = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(min_length=3, max_length=255)
+
+    def validate(self, attrs):
+        batch = attrs["batch"]
+        kind = attrs["adjustment_type"]
+        if kind == "EXPIRED" and not batch.is_expired:
+            raise serializers.ValidationError(
+                {"adjustment_type": "Only expired batches can be written off as expired."}
+            )
+        # Friendly early check. The real check happens again under the row lock.
+        if kind != "INCREASE" and attrs["quantity"] > batch.quantity_available:
+            raise serializers.ValidationError(
+                {"quantity": f"Only {batch.quantity_available} in stock for this batch."}
+            )
+        return attrs
